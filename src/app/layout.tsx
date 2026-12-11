@@ -21,9 +21,8 @@ export const metadata: Metadata = {
     url: "https://deritz-pos.vercel.app",
   },
   icons: {
-    icon: "/favicon-64.png",
-    shortcut: "/favicon.ico",
-    apple: "/favicon-64.png",
+    icon: { url: "/favicon-64.png?v=deritz", type: "image/png", sizes: "64x64" },
+    apple: "/favicon-64.png?v=deritz",
   },
 };
 
