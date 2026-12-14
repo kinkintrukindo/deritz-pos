@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import type { Order, OrderCustomer, OrderItem } from "@/lib/types";
 import { SUPABASE_KEYS } from "@/lib/constants";
+import { sendNewOrderNotification } from "@/lib/order-notifications";
 import { readJson, writeJson } from "@/lib/store";
 
 async function readAll(): Promise<Order[]> {
@@ -61,6 +63,7 @@ export async function createOrder(input: NewOrderInput): Promise<Order> {
 
   orders.push(order);
   await writeAll(orders);
+  after(() => sendNewOrderNotification(order));
   return order;
 }
 
