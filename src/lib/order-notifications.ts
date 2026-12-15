@@ -13,6 +13,7 @@ async function sendOrderEmail(order: Order): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.ORDER_NOTIFICATION_FROM;
   const to = process.env.ORDER_NOTIFICATION_TO;
+  const copyTo = process.env.ORDER_NOTIFICATION_BCC?.trim();
   if (!apiKey || !from || !to) return;
 
   try {
@@ -24,6 +25,7 @@ async function sendOrderEmail(order: Order): Promise<void> {
     const message = JSON.stringify({
       from,
       to: [to],
+      ...(copyTo && copyTo.toLowerCase() !== to.trim().toLowerCase() ? { bcc: [copyTo] } : {}),
       subject: `De Ritz — New booking ${order.id}`,
       text: [
         `Booking ID: ${order.id}`,
