@@ -6,7 +6,7 @@ function singleLine(value: string): string {
 }
 
 export async function sendNewOrderNotification(order: Order): Promise<void> {
-  await Promise.all([sendOrderEmail(order), sendOrderWhatsApp(order)]);
+  await Promise.all([sendOrderEmail(order), sendOrderSms(order)]);
 }
 
 async function sendOrderEmail(order: Order): Promise<void> {
@@ -61,50 +61,49 @@ async function sendOrderEmail(order: Order): Promise<void> {
   }
 }
 
-function templateText(value: string, limit: number): string {
-  const chars = Array.from(singleLine(value) || "—");
-  return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`;
+function shorten(value: string, limit: number): string {
+  const chars = Array.from(value || "-");
+  return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 3).join("")}...`;
 }
 
-async function sendOrderWhatsApp(order: Order): Promise<void> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-  const to = process.env.ORDER_NOTIFICATION_WHATSAPP_TO?.trim().replace(/^\+/, "");
-  if (!token || !phoneNumberId || !to) return;
+async function sendOrderSms(order: Order): Promise<void> {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const keySid = process.env.TWILIO_API_KEY_SID?.trim();
+  const keySecret = process.env.TWILIO_API_KEY_SECRET?.trim();
+  const serviceSid = process.env.TWILIO_MESSAGING_SERVICE_SID?.trim();
+  const to = process.env.ORDER_NOTIFICATION_SMS_TO?.trim();
+  if (!accountSid || !keySid || !keySecret || !serviceSid || !to) return;
 
-  if (!/^\d+$/.test(phoneNumberId) || !/^[1-9]\d{7,14}$/.test(to)) {
-    console.error("Invalid WhatsApp order notification configuration", order.id);
+  if (!/^AC[0-9a-f]{32}$/i.test(accountSid) || !/^SK[0-9a-f]{32}$/i.test(keySid) ||
+      !/^MG[0-9a-f]{32}$/i.test(serviceSid) || !/^\+[1-9]\d{7,14}$/.test(to)) {
+    console.error("Invalid SMS order notification configuration", order.id);
     return;
   }
 
   try {
-    const items = order.items.map(({ name, qty }) => `${singleLine(name)} × ${qty}`).join("; ");
-    const parameters = [order.id, templateText(order.customer.name, 100), templateText(items, 600)]
-      .map((text) => ({ type: "text", text }));
-    const response = await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to,
-        type: "template",
-        template: {
-          name: "deritz_new_booking",
-          language: { code: "en_US" },
-          components: [{ type: "body", parameters }],
-        },
-      }),
-      signal: AbortSignal.timeout(4_000),
-    });
+    const client = shorten(singleLine(order.customer.name), 35);
+    const items = order.items.map(({ name, qty }) => `${singleLine(name)} x ${qty}`).join(", ");
+    const prefix = `De Ritz booking ${order.id}\nClient: ${client}\nOrders: `;
+    const suffix = "\nSee Admin > Orders.";
+    const body = prefix + shorten(items, Math.max(12, 155 - prefix.length - suffix.length)) + suffix;
+    const credentials = Buffer.from(`${keySid}:${keySecret}`).toString("base64");
+    const response = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+      {
+        method: "POST",
+        headers: { Authorization: `Basic ${credentials}` },
+        body: new URLSearchParams({ To: to, MessagingServiceSid: serviceSid, Body: body }),
+        signal: AbortSignal.timeout(4_000),
+      },
+    );
 
     if (!response.ok) {
       const result = await response.json().catch(() => null);
-      const code = result?.error?.code;
-      console.error("WhatsApp order notification failed", order.id, response.status,
-        typeof code === "number" ? code : "no Meta error code");
+      const code = result?.code;
+      console.error("SMS order notification failed", order.id, response.status,
+        typeof code === "number" ? code : "no Twilio error code");
     }
   } catch {
-    console.error("Could not send WhatsApp order notification", order.id);
+    console.error("Could not send SMS order notification", order.id);
   }
 }

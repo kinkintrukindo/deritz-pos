@@ -13,27 +13,21 @@ The email shows the booking ID, client name, and items with quantities. If the e
 provider is unavailable, the order stays available in Admin → Orders and the alert
 failure is logged in Vercel.
 
-## Staff order WhatsApp
+## Staff order SMS
 
-WhatsApp alerts use Meta's WhatsApp Cloud API and trigger on the same saved orders as email.
-In WhatsApp Manager, submit an English (US) template named `deritz_new_booking`
-with positional variables and this body:
+SMS alerts use Twilio Programmable Messaging and trigger on the same saved orders as email.
+For Indonesia, register an alphanumeric Sender ID with Twilio and attach the approved sender
+to a Messaging Service. Enable Indonesia in the account's Messaging Geographic Permissions.
+Set these server-side variables for Production in Vercel and redeploy:
 
-```text
-New De Ritz booking
-Booking ID: {{1}}
-Client Name: {{2}}
-Orders: {{3}}
-Review the order in De Ritz Admin → Orders. Payment may still be pending.
-```
+- `TWILIO_ACCOUNT_SID`: the Account SID in Twilio Console.
+- `TWILIO_API_KEY_SID`: the SID of a Twilio API key authorized to send messages.
+- `TWILIO_API_KEY_SECRET`: the corresponding API key secret. Mark it Sensitive in Vercel.
+- `TWILIO_MESSAGING_SERVICE_SID`: the service SID for the registered sender.
+- `ORDER_NOTIFICATION_SMS_TO`: the opted-in staff number in E.164 format, including `+` and the country code.
 
-After Meta approves the template, set these server-side variables for Production in Vercel and redeploy:
-
-- `WHATSAPP_ACCESS_TOKEN`: a production token with `whatsapp_business_messaging` access to the sender.
-- `WHATSAPP_PHONE_NUMBER_ID`: the sending number's ID shown in Meta. Use a sender separate from the staff recipient.
-- `ORDER_NOTIFICATION_WHATSAPP_TO`: the opted-in staff number in international format, including the country code.
-
-WhatsApp shortens long item lists to fit the template. Admin → Orders shows the full order.
-Delivery failures are logged in Vercel. Checkout and email delivery run independently of WhatsApp.
+SMS includes the booking ID, client name, and a short item summary. Admin → Orders shows
+the full order. Twilio's message logs show delivery status. Checkout and email run
+independently of SMS, and failed SMS requests are logged in Vercel.
 
 De Ritz
