@@ -6,6 +6,10 @@ function singleLine(value: string): string {
 }
 
 export async function sendNewOrderNotification(order: Order): Promise<void> {
+  await Promise.all([sendOrderEmail(order), sendOrderWhatsApp(order)]);
+}
+
+async function sendOrderEmail(order: Order): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.ORDER_NOTIFICATION_FROM;
   const to = process.env.ORDER_NOTIFICATION_TO;
@@ -54,5 +58,53 @@ export async function sendNewOrderNotification(order: Order): Promise<void> {
     }
   } catch {
     console.error("Could not prepare order notification", order.id);
+  }
+}
+
+function templateText(value: string, limit: number): string {
+  const chars = Array.from(singleLine(value) || "—");
+  return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`;
+}
+
+async function sendOrderWhatsApp(order: Order): Promise<void> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const to = process.env.ORDER_NOTIFICATION_WHATSAPP_TO?.trim().replace(/^\+/, "");
+  if (!token || !phoneNumberId || !to) return;
+
+  if (!/^\d+$/.test(phoneNumberId) || !/^[1-9]\d{7,14}$/.test(to)) {
+    console.error("Invalid WhatsApp order notification configuration", order.id);
+    return;
+  }
+
+  try {
+    const items = order.items.map(({ name, qty }) => `${singleLine(name)} × ${qty}`).join("; ");
+    const parameters = [order.id, templateText(order.customer.name, 100), templateText(items, 600)]
+      .map((text) => ({ type: "text", text }));
+    const response = await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "template",
+        template: {
+          name: "deritz_new_booking",
+          language: { code: "en_US" },
+          components: [{ type: "body", parameters }],
+        },
+      }),
+      signal: AbortSignal.timeout(4_000),
+    });
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      const code = result?.error?.code;
+      console.error("WhatsApp order notification failed", order.id, response.status,
+        typeof code === "number" ? code : "no Meta error code");
+    }
+  } catch {
+    console.error("Could not send WhatsApp order notification", order.id);
   }
 }
